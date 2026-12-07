@@ -41,6 +41,13 @@ There may be two servers: one for KakaoTalk for Mac (`kakao`) and one for KakaoT
 - Long messages (about 500+ characters): on Mac they are read in full (a small viewer opens and closes per message; `full=false` keeps them folded, ending in "…"). On Windows they come back cut, ending in "...", with `folded: true`.
 - Windows also returns `sender` and `time`. Windows captures are empty while that session is not shown (RDP minimized or disconnected).
 
+## Exporting a whole chat
+
+- `export_chat(room)` saves a room's full history through KakaoTalk's own export: on Mac a CSV (텍스트 파일로 저장), on Windows a text file (대화 내보내기, Ctrl+S). It is **opt-in** on both: it refuses unless the server runs with `KKT_ALLOW_EXPORT=1` or the file `data/ALLOW_EXPORT` exists, and it honours `KKT_ALLOWED_ROOMS`. Do not try to enable it yourself; tell the user how.
+- The file stays on that computer in `data/exports/`. The tool returns metadata only (path, message count, date range, participants with counts) - never message text. Do not read the file to get at message text unless the user asks for that specific content.
+- Mac: KakaoTalk may come forward for a few seconds, after the keyboard and mouse have rested. If it refuses (screen locked, input in use), report it instead of retrying in a loop. Windows: nothing comes forward.
+- `python -m kkt.stats <file> [--me NAME] [--exclude NAME]` (or `bin/kkt stats` on a Mac) prints per-member rankings from either export (a CLI, not a tool); it prints no message text.
+
 ## Limits
 
 - Mac: while the screen is locked every tool refuses. If `accessibility_trusted` or `screen_recording` in `kakao_status` is false, the user has to allow "Kakao MCP" in System Settings > Privacy & Security.

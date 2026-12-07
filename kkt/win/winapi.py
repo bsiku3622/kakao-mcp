@@ -30,6 +30,9 @@ WM_SETTEXT, WM_GETTEXT, WM_GETTEXTLENGTH = 0x000C, 0x000D, 0x000E
 WM_KEYDOWN, WM_KEYUP, WM_CHAR = 0x0100, 0x0101, 0x0102
 WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK = 0x0201, 0x0202, 0x0203
 WM_CLOSE = 0x0010
+WM_COMMAND = 0x0111
+IDOK, IDCANCEL = 1, 2
+GW_OWNER = 4
 VK_RETURN, VK_CONTROL, VK_SHIFT, VK_ESCAPE = 0x0D, 0x11, 0x10, 0x1B
 MK_LBUTTON = 0x0001
 CF_UNICODETEXT = 13
@@ -54,6 +57,8 @@ _sig(user32.GetWindowTextLengthW, [W.HWND], ctypes.c_int)
 _sig(user32.IsWindowVisible, [W.HWND], W.BOOL)
 _sig(user32.IsWindow, [W.HWND], W.BOOL)
 _sig(user32.GetParent, [W.HWND], W.HWND)
+_sig(user32.GetWindow, [W.HWND, W.UINT], W.HWND)
+_sig(user32.GetDlgCtrlID, [W.HWND], ctypes.c_int)
 _sig(user32.GetWindowRect, [W.HWND, ctypes.POINTER(RECT)], W.BOOL)
 _sig(user32.GetClientRect, [W.HWND, ctypes.POINTER(RECT)], W.BOOL)
 _sig(user32.GetWindowThreadProcessId, [W.HWND, ctypes.POINTER(W.DWORD)], W.DWORD)
@@ -83,6 +88,7 @@ _sig(kernel32.CloseHandle, [W.HANDLE], W.BOOL)
 _sig(kernel32.QueryFullProcessImageNameW, [W.HANDLE, W.DWORD, W.LPWSTR, ctypes.POINTER(W.DWORD)], W.BOOL)
 _sig(kernel32.ProcessIdToSessionId, [W.DWORD, ctypes.POINTER(W.DWORD)], W.BOOL)
 _sig(kernel32.GetCurrentProcessId, [], W.DWORD)
+_sig(kernel32.CreateFileW, [W.LPCWSTR, W.DWORD, W.DWORD, W.LPVOID, W.DWORD, W.DWORD, W.HANDLE], W.HANDLE)
 _sig(gdi32.CreateCompatibleDC, [W.HDC], W.HDC)
 _sig(gdi32.CreateCompatibleBitmap, [W.HDC, ctypes.c_int, ctypes.c_int], W.HBITMAP)
 _sig(gdi32.SelectObject, [W.HDC, W.HGDIOBJ], W.HGDIOBJ)
@@ -129,6 +135,20 @@ def parent(h):
     return user32.GetParent(h)
 
 
+def owner(h):
+    return user32.GetWindow(h, GW_OWNER)
+
+
+def ctrl_id(h) -> int:
+    return user32.GetDlgCtrlID(h)
+
+
+def dialog_command(dlg, cid: int, control=None) -> None:
+    """Post WM_COMMAND/BN_CLICKED for control id `cid` to a dialog, as a press of that button
+    would - no activation, no cursor."""
+    user32.PostMessageW(dlg, WM_COMMAND, cid & 0xFFFF, control or 0)
+
+
 def pid_of(h) -> int:
     pid = W.DWORD()
     user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
@@ -148,6 +168,15 @@ def image_name(pid: int) -> str:
         return buf.value if kernel32.QueryFullProcessImageNameW(hp, 0, buf, ctypes.byref(size)) else ""
     finally:
         kernel32.CloseHandle(hp)
+
+
+def file_released(path: str) -> bool:
+    """True when the file exists and no process holds it open: it opens with no sharing."""
+    h = kernel32.CreateFileW(path, 0x80000000, 0, None, 3, 0, None)   # GENERIC_READ, OPEN_EXISTING
+    if h is None or h == ctypes.c_void_p(-1).value:
+        return False
+    kernel32.CloseHandle(h)
+    return True
 
 
 def session_of(pid: int) -> int:

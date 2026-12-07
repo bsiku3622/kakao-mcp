@@ -7,8 +7,8 @@ import re
 import sys
 import time
 
-from . import bot, wrapped
-from .ax import Chat, KakaoError, list_windows
+from . import bot, export_chat, stats, wrapped
+from .ax import Chat, KakaoError, list_windows, nfc
 from .capture import snap
 from .watch import Watcher
 
@@ -88,6 +88,22 @@ def cmd_wrapped(a):
     print(out)
 
 
+def cmd_export(a):
+    import json
+    room = nfc(a.room)
+    allowed = {nfc(r.strip()) for r in os.environ.get("KKT_ALLOWED_ROOMS", "").split(",") if r.strip()}
+    export_chat.guard(room, DATA, allowed)
+    r = export_chat.export_chat(room, CACHE, os.path.join(DATA, "exports"))
+    print(json.dumps(r, ensure_ascii=False, indent=2))
+
+
+def cmd_stats(a):
+    res = stats.compute(stats.load(a.csv), exclude=a.exclude)
+    if res is None:
+        raise KakaoError("no messages left to count")
+    print(stats.render(res, me=a.me))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="kkt", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -118,6 +134,12 @@ def main(argv=None):
     s.set_defaults(fn=cmd_bot)
     s = sub.add_parser("wrapped", help="render the '우정 Wrapped' HTML from the archive")
     s.add_argument("room"); s.add_argument("-o", "--out"); s.set_defaults(fn=cmd_wrapped)
+    s = sub.add_parser("export", help="save a whole chat as CSV through KakaoTalk's own export (opt-in)")
+    s.add_argument("room"); s.set_defaults(fn=cmd_export)
+    s = sub.add_parser("stats", help="per-member rankings from an exported CSV (no message text)")
+    s.add_argument("csv"); s.add_argument("--me", help="member to mark with *")
+    s.add_argument("--exclude", action="append", default=[], metavar="NAME", help="leave a member out (repeatable, e.g. a bot)")
+    s.set_defaults(fn=cmd_stats)
     a = p.parse_args(argv)
     try:
         a.fn(a)

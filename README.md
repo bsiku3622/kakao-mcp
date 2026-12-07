@@ -30,6 +30,8 @@ permission (a terminal that already has them is enough).
 | `bin/kkt snap ROOM [--full]` | Capture the chat window in the background (reactions and stickers live only here) |
 | `bin/kkt watch ROOM [--skip-backlog]` | One tab-separated line per burst of new activity, with a capture path; `--skip-backlog` starts from what is on screen instead of releasing unanswered messages first |
 | `bin/kkt bot ROOM [--persona FILE] [--dry-run]` | Persona bot that answers each burst through a tool-less `claude -p` (`personas/example.md` by default; other files in `personas/` stay out of git) |
+| `bin/kkt export ROOM` | Save the whole chat as a CSV through KakaoTalk's own export (opt-in, see [Exporting a chat](#exporting-a-chat-macos)) |
+| `bin/kkt stats FILE [--me NAME] [--exclude NAME]` | Per-member rankings from an export (Mac CSV or Windows text); counts only, no message text. On any OS: `python -m kkt.stats FILE` |
 | `bin/kkt wrapped ROOM` | Render a one-page "우정 Wrapped" HTML from the archive |
 
 `ROOM` is the chat window title. The CLI needs the chat open in its own window; the MCP server opens it.
@@ -113,6 +115,7 @@ enough). A cross-process lock keeps it and the daemon from typing at once.
 | `read_messages(room, limit, full)` | Recent messages, `in` / `out`, `text` / `media`; folded long messages are read in full |
 | `capture_room(room, full)` | Background capture of the chat window |
 | `open_room(room)` | Opens a chat ahead of time (the other tools open rooms by themselves) |
+| `export_chat(room)` | Opt-in. Saves the whole chat under `data/exports/` (Mac: CSV, Windows: text) and returns metadata only |
 | `send_message(room, text, …)` | Opens the room if needed, sends, verifies, returns `sent` / `not_sent` / `uncertain` / `refused` plus a capture |
 
 A room is named as the chat list shows it, without a `팀채팅, ` / `오픈채팅, ` /
@@ -137,6 +140,38 @@ text, which catches a repeat made through another tool after an interrupted call
 switches: `KKT_ALLOWED_ROOMS` (comma-separated allowlist) and `data/STOP`. Every
 send attempt is logged to `data/mcp-log.jsonl`. The CLI (`kkt send`) and the bot go
 through the same code (`kkt/deliver.py`).
+
+### Exporting a chat (macOS)
+
+`export_chat(room)` / `bin/kkt export ROOM` drive KakaoTalk's own 채팅방 설정 >
+텍스트 파일로 저장, so the file is exactly what the app writes: a UTF-8 CSV with a BOM,
+header `Date,User,Message`, named `KakaoTalk_Chat_<room>_<YYYY-MM-DD-HH-MM-SS>.csv`. It lands in
+`data/exports/`, which is gitignored.
+
+- **Opt-in.** Off by default, because it writes whole chats to disk. Enable it with
+  `KKT_ALLOW_EXPORT=1` in the server's environment, or by creating the file
+  `data/ALLOW_EXPORT` (no restart needed). `KKT_ALLOWED_ROOMS` still limits which rooms
+  can be exported.
+- **Privacy.** The tool and the CLI return metadata only: file path, message count, date
+  range and participants with message counts. Message text is never returned or logged.
+- **Same safety rules as the rest.** It refuses while the screen is locked, opens the room
+  if it has no window, and, when KakaoTalk's desktop is not showing, brings it forward only
+  after the keyboard and mouse have rested, then hands the front back.
+- **Mechanics worth knowing.** The 메뉴 button's context menu acts on KakaoTalk's *main*
+  window, so the room's window is made main (`AXMain`) first; the save panel's pre-filled
+  name carries the room and is checked before saving, so a wrong room is never written.
+  The panel's name field cannot take a path (a path becomes a file name with `:` for `/`),
+  so KakaoTalk saves into `~/Downloads` and the file is moved into `data/exports/`. A
+  progress sheet follows the save and its 확인 button is pressed.
+
+`bin/kkt stats FILE` (or `python -m kkt.stats FILE`, which also runs on Windows) works
+offline on such a file, and on the Windows text export too. Members come from the file; `--me NAME`
+marks one with `*` and `--exclude NAME` (repeatable) drops members such as bots. It prints
+rankings only: total messages and share, last 30 days, conversation starts (first burst after
+60 minutes of silence), night (00-05) share, media/emoticon share, own bids answered within
+10 minutes, times tagged (`@name`) and tagging others, replies given, ㅋㅋㅋ share, laughs
+caused (and rate), and who replies to whom most. A burst is consecutive messages by one
+user less than 5 minutes apart.
 
 ### Opening a room that has no window
 
@@ -197,6 +232,20 @@ Measured on KakaoTalk for Windows 26.10.0:
   and cloud sync skip the restore. Sending never touches the clipboard. Lines read `[sender] [오전|오후 H:MM] text`; messages of about 500+
   characters come back cut and marked `folded`.
 - **Composer.** The placeholder `메시지 입력` is real text in the control.
+- **Export** (`export_chat`, opt-in exactly as on macOS: `KKT_ALLOW_EXPORT=1` or
+  `data\ALLOW_EXPORT`). `Ctrl+S` posted to the chat window (not its message list)
+  opens the standard "다른 이름으로 저장" dialog, owned by that chat window and
+  pre-filled with `KakaoTalk_<YYYYMMDD>_<HHMM>_<SS>_<ms>_<room>.txt`. A dialog owned
+  by any other window is never used. The file-name box gets the full path under
+  `data\exports\` and `IDOK` is posted to the dialog; KakaoTalk then shows a
+  대화 내보내기 progress window, which is closed only after KakaoTalk has released the
+  file, so a long export is never cut short. The file is UTF-8 text: a title line, a
+  saved-at line, `--- 2026년 12월 7일 월요일 ---` day lines and `[sender] [오후 3:15] text`
+  messages at minute resolution. The dialog remembers `data\exports\` as its last
+  folder for your next manual save.
+- **Signed in.** Signed out, KakaoTalk keeps a login window (two edit boxes), often
+  hidden in the tray when another PC took over; signing in destroys it. `logged_in`
+  checks that it exists, not that it is visible.
 
 Limits: folded long messages cannot be expanded yet; `PrintWindow` captures are
 blank while the session is not drawing (RDP minimized or disconnected), so

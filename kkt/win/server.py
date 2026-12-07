@@ -4,7 +4,8 @@ Run it inside the Windows session where KakaoTalk runs (window messages do not c
 sessions): scripts/install-daemon-win.ps1 registers a logon task that starts
 `--http`, and clients connect over HTTP or through `--bridge`.
 
-Optional switches: KKT_ALLOWED_ROOMS (comma-separated window titles) and data/STOP.
+Optional switches: KKT_ALLOWED_ROOMS (comma-separated window titles), data/STOP, and
+KKT_ALLOW_EXPORT=1 or data/ALLOW_EXPORT to enable export_chat (off by default).
 Your own messages are recognised by sender name: put your KakaoTalk name(s) in
 data/me.txt, one per line, or in KKT_ME (comma-separated).
 """
@@ -21,6 +22,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from .. import transport
+from . import export as E
 from . import kakao as K
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -145,6 +147,22 @@ def open_room(room: str) -> dict:
     opens with another title is closed again. Opening marks the room as read."""
     with _lock:
         return K.open_room(room)
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
+                                      idempotent_hint=False, open_world_hint=False))
+@_tool_errors
+def export_chat(room: str) -> dict:
+    """Save a room's whole history to a text file with KakaoTalk's own 대화 내보내기 (Ctrl+S in the
+    chat window; opens the room if needed, nothing comes to the front). The file stays on this PC
+    under data/exports/. Returns metadata only - path, message count, date range, participants
+    with message counts - never message text. Disabled unless the server runs with
+    KKT_ALLOW_EXPORT=1 or data/ALLOW_EXPORT exists; honours KKT_ALLOWED_ROOMS."""
+    E.guard(room, DATA, ALLOWED)
+    with _lock:
+        result = E.export_chat(_room(room), room, os.path.join(DATA, "exports"))
+    _log(tool="export_chat", room=room, messages=result["messages"], path=result["path"])
+    return result
 
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,

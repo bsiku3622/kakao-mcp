@@ -18,6 +18,7 @@ Transports:
 Optional switches:
   KKT_ALLOWED_ROOMS     comma-separated window titles that may be sent to (unset = any room)
   data/STOP             while this file exists, sends are refused
+  KKT_ALLOW_EXPORT=1    (or the file data/ALLOW_EXPORT) enables export_chat; off by default
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ import time
 import ApplicationServices as AS
 
 from .ax import Chat, KakaoError, kakao_pid, list_windows, nfc, screen_locked
-from . import transport
+from . import export_chat as exporter, transport
 from .capture import snap
 from .deliver import composer, deliver
 from .open_chat import MAIN_TITLE, hid_idle_seconds, open_chat
@@ -257,6 +258,23 @@ def send_message(room: str, text: str, open_if_needed: bool = True, allow_repeat
             except Exception as e:  # the verdict above stands without a picture
                 out.append(f"capture failed: {e}")
     return out
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
+                                      idempotent_hint=False, open_world_hint=False))
+@_tool_errors
+def export_chat(room: str) -> dict:
+    """Save a room's whole history to a CSV with KakaoTalk's own 텍스트 파일로 저장 (opens the room
+    if needed; KakaoTalk may come forward for a few seconds, after the keyboard and mouse rest).
+    The file stays on this Mac under data/exports/. Returns metadata only - path, message count,
+    date range, participants with message counts - never message text. Disabled unless the server
+    runs with KKT_ALLOW_EXPORT=1 or data/ALLOW_EXPORT exists; honours KKT_ALLOWED_ROOMS."""
+    room = nfc(room)
+    exporter.guard(room, DATA, ALLOWED)
+    with _lock():
+        result = exporter.export_chat(room, CACHE, os.path.join(DATA, "exports"))
+    _log(tool="export_chat", room=room, messages=result["messages"], path=result["path"])
+    return result
 
 
 def _ask_permissions() -> None:
