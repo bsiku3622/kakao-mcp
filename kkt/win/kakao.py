@@ -63,11 +63,13 @@ def main_window():
 
 
 def logged_in() -> bool:
-    """Signed out, KakaoTalk shows a separate login window (EVA_Window "카카오톡" with edits)."""
+    """Signed out, KakaoTalk has a separate login window (EVA_Window "카카오톡" with edits); signing
+    in destroys it. It is often hidden in the tray (e.g. after another PC signed in), so its
+    existence counts, not its visibility."""
     pid = kakao_pid()
     if pid is None:
         return False
-    return not any(w.class_name(h) == "EVA_Window" and w.title(h) == MAIN_TITLE and w.visible(h)
+    return not any(w.class_name(h) == "EVA_Window" and w.title(h) == MAIN_TITLE
                    and w.first_descendant(h, "Edit") for h in _kakao_tops(pid))
 
 
